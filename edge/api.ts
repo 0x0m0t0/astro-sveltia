@@ -102,16 +102,42 @@ const line = (v: unknown, max: number) =>
 		.trim()
 		.slice(0, max)
 
-// a few messages per visitor per 10 minutes, per edge instance
+// Limits, per edge instance and 10-minute window:
+// - 5 messages per visitor, keyed on X-Real-IP only (never X-Forwarded-For,
+//   which a client can append to). A client that spoofs it still hits:
+// - 30 messages in total, whoever claims to send them, so the inbox can't
+//   be flooded however the per-visitor key is gamed.
+// The per-visitor map is swept of expired entries and capped in size.
 const WINDOW_MS = 10 * 60 * 1000
-const MAX_PER_WINDOW = 5
+const MAX_PER_VISITOR = 5
+const MAX_TOTAL = 30
+const MAX_TRACKED = 2000
 const recent = new Map<string, number[]>()
-function tooMany(ip: string): boolean {
+let total: number[] = []
+
+function tooMany(visitor: string): boolean {
 	const now = Date.now()
-	const hits = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS)
+	const fresh = (ts: number[]) => ts.filter((t) => now - t < WINDOW_MS)
+
+	total = fresh(total)
+	if (total.length >= MAX_TOTAL) return true
+
+	if (recent.size >= MAX_TRACKED) {
+		for (const [k, ts] of recent) if (!fresh(ts).length) recent.delete(k)
+		// still full: forget the oldest entries (Map keeps insertion order)
+		for (const k of recent.keys()) {
+			if (recent.size < MAX_TRACKED) break
+			recent.delete(k)
+		}
+	}
+
+	const hits = fresh(recent.get(visitor) ?? [])
+	if (hits.length >= MAX_PER_VISITOR) return true
 	hits.push(now)
-	recent.set(ip, hits)
-	return hits.length > MAX_PER_WINDOW
+	recent.delete(visitor) // re-insert so the map stays ordered by last use
+	recent.set(visitor, hits)
+	total.push(now)
+	return false
 }
 
 async function contact(request: Request): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -131,8 +157,8 @@ async function contact(request: Request): Promise<{ status: number; body: Record
 		return { status: 400, body: { error: 'Please fill in your name, a valid email and a message.' } }
 	}
 
-	const ip = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for') ?? 'unknown'
-	if (tooMany(ip)) return { status: 429, body: { error: 'Too many messages; please try again later.' } }
+	const visitor = (request.headers.get('x-real-ip') ?? 'unknown').slice(0, 64)
+	if (tooMany(visitor)) return { status: 429, body: { error: 'Too many messages; please try again later.' } }
 
 	const key = env('EUSEND_API_KEY')
 	if (!key) return { status: 503, body: { error: 'The contact form is not set up yet.' } }
