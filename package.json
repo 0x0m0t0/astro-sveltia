@@ -1,5 +1,5 @@
 {
-	"name": "astro-sveltia",
+	"name": "oxomoto",
 	"type": "module",
 	"version": "0.0.1",
 	"scripts": {
@@ -8,23 +8,26 @@
 		"preview": "vite preview",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"sync": "svelte-kit sync",
-		"edge:build": "esbuild edge/letterboxd.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=edge/dist/letterboxd.js",
-		"edge:deploy": "pnpm edge:build && bunny scripts deploy edge/dist/letterboxd.js"
+		"edge:build": "esbuild edge/api.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=edge/dist/api.js",
+		"edge:deploy": "pnpm edge:build && bunny scripts deploy edge/dist/api.js"
 	},
 	"devDependencies": {
 		"@bunny.net/edgescript-sdk": "^0.13.0",
-		"@sveltejs/adapter-static": "^3.0.11",
-		"@sveltejs/kit": "^2.65.1",
-		"@sveltejs/vite-plugin-svelte": "^7.1.2",
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/vite": "^4.3.1",
 		"esbuild": "^0.28.2",
 		"fast-xml-parser": "^5.12.1",
 		"prettier": "^3.8.4",
 		"prettier-plugin-tailwindcss": "^0.7.4",
-		"svelte": "^5.56.3",
-		"svelte-check": "^4.6.0",
+		"svelte": "^5.61.1",
+		"svelte-check": "^4.8.1",
 		"tailwindcss": "^4.3.1",
 		"typescript": "^6.0.3",
-		"vite": "^8.0.16"
+		"vite": "^8.4.4"
+	},
+	"imports": {
+		"#lib/*": "./src/lib/*"
 	}
 }

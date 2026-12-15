@@ -1,13 +1,18 @@
 <script lang="ts">
+	import { API } from '#lib/api.ts'
+
 	let { class: className = '', marginY = 'my-10' } = $props()
 
 	let dialog: HTMLDialogElement | undefined = $state()
 	let name = $state('')
 	let email = $state('')
 	let message = $state('')
+	let website = $state('') // hidden; bots fill it in
 	let submitting = $state(false)
+	let sent = $state(false)
 
 	function openModal() {
+		sent = false
 		dialog?.showModal()
 	}
 
@@ -34,13 +39,14 @@
 		e.preventDefault()
 		submitting = true
 		try {
-			const res = await fetch('/api/contact', {
+			// sent by the site's Edge Script (edge/api.ts) as an email via eusend
+			const res = await fetch(`${API}contact`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name, email, message })
+				body: JSON.stringify({ name, email, message, website })
 			})
 			if (res.ok) {
-				closeModal()
+				sent = true
 				name = ''
 				email = ''
 				message = ''
@@ -71,8 +77,15 @@
 	onclick={onDialogClick}
 	class="bg-mauve text-darkSand dark:bg-dark dark:text-darkText rounded-md border"
 >
+	{#if sent}
+		<div class="text-center" role="status">
+			<h2 class="my-10">Thank you, your message is on its way.</h2>
+			<button type="button" class="btn-secondary hover-soft border" onclick={closeModal}>Close</button>
+		</div>
+	{:else}
 	<form onsubmit={handleSubmit}>
 		<h2 class="my-10 text-center">Get in touch or just say hello</h2>
+		<input class="trap" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={website} />
 		<div class="form-group">
 			<label for="name">( name )</label>
 			<input
@@ -119,9 +132,17 @@
 			>
 		</div>
 	</form>
+	{/if}
 </dialog>
 
 <style>
+	.trap {
+		position: absolute;
+		left: -9999px;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+	}
 	dialog {
 		position: fixed;
 		z-index: 200;

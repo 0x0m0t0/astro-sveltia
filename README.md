@@ -1,26 +1,38 @@
-<h1 align="center">Astro portfolio with Sveltia CMS</h1>
+# oxomoto.co
 
-<p align="center">
-  Astro with <a href="https://github.com/sveltia/sveltia-cms">Sveltia</a>, a flat file git-based CMS.
+Portfolio of Louis Desmet: SvelteKit 3 (Svelte 5, Tailwind 4), built as a fully
+static site and hosted on bunny.net (EU).
 
-</p>
+## Content
 
-<br>
+Plain JSON in `src/content/` — projects (`projects/*.json`), the about page
+(`about/about.json`) and the now page (`now/now.json`). Edit, commit, deploy.
 
+## Develop
 
-## TODO
+```bash
+pnpm install
+pnpm dev          # http://localhost:5173
+pnpm check
+pnpm build        # → build/ (every page prerendered)
+```
 
-- Clean up and add documentation to README
-- Optimize images
+Imports use `#lib/…` (`imports` in `package.json`).
 
 ## Hosting (bunny.net)
 
-- **Site:** fully static (`@sveltejs/adapter-static`, every page prerendered,
-  built as folders so `/now` and `/now/` both work). Deploy with
-  `pnpm build && bunny sites deploy build --site oxomoto`
-  (test address: https://sites-oxomoto-lco53l.b-cdn.net).
-- **Films on /now:** loaded live in the browser from the Edge Script in
-  `edge/letterboxd.ts`, which reads the public Letterboxd RSS (no token) and
-  keeps it for an hour. Its address is `LETTERBOXD_API` in `src/lib/letterboxd.ts`.
-  Deploy with `pnpm edge:deploy` (script `oxomoto-letterboxd`, linked in `.bunny/`).
-- This replaces the Cloudflare Pages project and the separate letterboxd-api Worker.
+- **Site:** static (`@sveltejs/adapter-static`), pages built as folders so
+  `/now` and `/now/` both work. Deploy:
+  `pnpm build && bunny sites deploy build --site oxomoto`.
+  Domains `oxomoto.co` and `www.oxomoto.co` are on the site's pull zone, with
+  DNS on bunny DNS.
+- **Edge Script** (`edge/api.ts`, script `oxomoto-letterboxd`, linked in
+  `.bunny/`): the two live parts, called from the browser at `API`
+  (`src/lib/api.ts`):
+  - `GET /letterboxd`: the latest films from the public Letterboxd RSS
+    (cached an hour), shown on /now;
+  - `POST /contact`: the contact form, sent as a plain-text email through
+    eusend. Script env: `EUSEND_API_KEY` (secret), optional `CONTACT_FROM`,
+    `CONTACT_TO`.
+
+  Deploy: `pnpm edge:deploy`.

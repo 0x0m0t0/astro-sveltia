@@ -1,23 +1,25 @@
 <script lang="ts">
-	// import MemoCard from '$lib/memos/MemoCard.svelte'
 	import { onMount } from 'svelte'
 	import type { PageData } from './$types'
-	import { LETTERBOXD_API, type Movie } from '$lib/letterboxd'
+	import { API, type Movie } from '#lib/api.ts'
 
 	let { data }: { data: PageData } = $props()
 
-	// The films load live in the browser from the Letterboxd Edge Script; the
-	// rest of the page is static.
+	// The films load live in the browser from the site's Edge Script (it reads
+	// Letterboxd); the rest of the page is static.
 	let movies = $state<Movie[]>([])
+	let loading = $state(true)
 	let failed = $state(false)
 	onMount(async () => {
 		try {
-			const res = await fetch(LETTERBOXD_API)
+			const res = await fetch(`${API}letterboxd`)
 			if (!res.ok && res.status !== 502) throw new Error(String(res.status))
 			movies = ((await res.json()).movies ?? []) as Movie[]
 			failed = movies.length === 0
 		} catch {
 			failed = true
+		} finally {
+			loading = false
 		}
 	})
 
@@ -49,13 +51,26 @@
 				return 'th'
 		}
 	}
+
+	function watched(iso: string) {
+		const date = new Date(iso)
+		const day = date.getDate()
+		return `${day}${getOrdinalSuffix(day)} of ${monthNames[date.getMonth()]} ${date.getFullYear()}`
+	}
+
+	/** five stars, each full, half or empty, for drawing the score */
+	function starParts(rating: number): ('full' | 'half' | 'empty')[] {
+		return Array.from({ length: 5 }, (_, i) =>
+			rating >= i + 1 ? 'full' : rating >= i + 0.5 ? 'half' : 'empty'
+		)
+	}
 </script>
 
 <svelte:head>
 	<title>Now — oxomoto</title>
 </svelte:head>
 
-<main class="flex h-full flex-col items-center gap-4 px-0 md:px-4">
+<main class="flex h-full flex-col items-center gap-4 px-4">
 	<section class="w-80">
 		<h2 class="bg-dark/10 my-4 w-full rounded-md p-2 text-center dark:bg-white/10">Now</h2>
 		<ul aria-label="now activities" class="now">
@@ -65,9 +80,8 @@
 		</ul>
 	</section>
 
-
-	<section class="flex w-80 flex-col items-center justify-between">
-		<h2 class="bg-dark/10 my-4 w-full rounded-md p-2 text-center dark:bg-white/10">
+	<section class="flex w-full max-w-3xl flex-col items-center">
+		<h2 class="bg-dark/10 my-4 w-80 rounded-md p-2 text-center dark:bg-white/10">
 			Seen
 			<a
 				data-track="letterboxd"
@@ -76,58 +90,58 @@
 				class="hover-soft rounded px-1 underline">( letterboxd )</a
 			>
 		</h2>
-		<article class="flex flex-col w-full">
-		
-			<ul class="flex flex-wrap gap-4">
-				{#each movies as m (m.link ?? m.title)}
-					{@const date = new Date(m.watchedOn)}
-					{@const day = date.getDate()}
-					{@const suffix = getOrdinalSuffix(day)}
-					{@const monthName = monthNames[date.getMonth()]}
-					{@const humanReadableDate = `${day}${suffix} of ${monthName} ${date.getFullYear()}`}
-					<li class="movie flex flex-col flex-wrap pb-8" title={m.title}>
-						<a href={m.link}>
-							{#if m.poster}
-								<img
-									src={m.poster}
-									alt="{m.title} poster"
-									width={200}
-									height={300}
-									class="aspect-2/3 rounded-sm object-cover"
-								/>
-							{:else}
-								<img
-									src="/assets/placeholder/pattern_checkerboard.png"
-									alt="Checkerboard Pattern"
-									width={200}
-									height={300}
-									class="aspect-2/3 rounded-sm"
-								/>
-							{/if}
-						</a>
-						{#if m.stars}
-							<p class="h-6 pt-1 font-bold">{m.stars}</p>
-						{:else}
-							<p class="h-6 pt-1">&nbsp;</p>
-						{/if}
-						<!-- h3 inline so the paren pseudo-elements sit beside the title, not above it -->
-						<a href={m.link} class="hover-soft rounded px-1"><h3 class="inline">{m.title}</h3></a>
-						<p>{m.year}</p>
-						<p class="text-xs md:text-sm">{humanReadableDate}</p>
-						{#if m.stars === '★' || m.stars === '½'}
-							<span
-								class="inline-block rounded-[0.27rem] bg-red-100 px-[0.65em] pt-[0.35em] pb-[0.25em] text-center align-baseline text-xs leading-none font-bold whitespace-nowrap"
-							>
-								Avoid
-							</span>
-						{/if}
+
+		<ul class="films" aria-busy={loading}>
+			{#if loading}
+				{#each { length: 6 } as _, i (i)}
+					<li class="film" aria-hidden="true">
+						<div class="poster skeleton"></div>
+						<div class="mt-3 h-4 w-3/4 rounded bg-black/10 dark:bg-white/10"></div>
+						<div class="mt-2 h-3 w-1/2 rounded bg-black/10 dark:bg-white/10"></div>
 					</li>
 				{/each}
-			</ul>
-			{#if failed}
-				<p class="text-sm">The latest films are on <a href="https://letterboxd.com/oxomoto/">Letterboxd</a>.</p>
 			{/if}
-		</article>
+
+			{#each movies as m (m.link ?? m.title)}
+				<li class="film">
+					<a href={m.link} class="poster-link" rel="noopener" aria-label="{m.title} on Letterboxd">
+						<img
+							src={m.poster ?? '/assets/placeholder/pattern_checkerboard.png'}
+							alt=""
+							width={300}
+							height={450}
+							loading="lazy"
+							class="poster"
+						/>
+						<span class="badges">
+							{#if m.liked}<span class="badge like" title="Liked">♥ liked</span>{/if}
+							{#if m.rewatch}<span class="badge" title="Rewatched">↻ rewatch</span>{/if}
+						</span>
+					</a>
+
+					{#if m.rating != null}
+						<p class="score" aria-label="{m.rating} out of 5 stars">
+							<span class="number">{m.rating.toFixed(1)}</span>
+							<span class="stars" aria-hidden="true">
+								{#each starParts(m.rating) as part, i (i)}<span class="star {part}">★</span>{/each}
+							</span>
+						</p>
+					{:else}
+						<p class="score unrated">not rated</p>
+					{/if}
+
+					<a href={m.link} class="hover-soft title" rel="noopener"><h3 class="inline">{m.title}</h3></a>
+					<p class="meta">{m.year}{m.year ? ' · ' : ''}{watched(m.watchedOn)}</p>
+					{#if m.rating != null && m.rating <= 1}
+						<span class="avoid">Avoid</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+
+		{#if failed}
+			<p class="text-sm">The latest films are on <a href="https://letterboxd.com/oxomoto/">Letterboxd</a>.</p>
+		{/if}
 	</section>
 </main>
 
@@ -137,17 +151,136 @@
 		list-style-position: inside;
 		padding-bottom: 0.25rem;
 	}
-	a {
-		text-decoration: underline;
+
+	/* two posters a row on phones, three from tablets up */
+	.films {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 2rem 1.25rem;
+		width: 100%;
+		padding-bottom: 3rem;
 	}
-	a:hover {
+	@media (min-width: 640px) {
+		.films {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	.film {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.poster-link {
+		position: relative;
+		display: block;
+		border-radius: 0.375rem;
+		overflow: hidden;
+		box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.45);
+		transition: transform 0.25s ease, box-shadow 0.25s ease;
+	}
+	@media (hover: hover) {
+		.poster-link:hover {
+			transform: translateY(-3px);
+			box-shadow: 0 16px 32px -14px rgb(0 0 0 / 0.55);
+		}
+	}
+	.poster {
+		display: block;
+		width: 100%;
+		aspect-ratio: 2 / 3;
+		object-fit: cover;
+	}
+	.skeleton {
+		border-radius: 0.375rem;
+		background: rgb(0 0 0 / 0.08);
+		animation: pulse 1.4s ease-in-out infinite;
+	}
+	:global(.dark) .skeleton {
+		background: rgb(255 255 255 / 0.08);
+	}
+	@keyframes pulse {
+		50% {
+			opacity: 0.5;
+		}
+	}
+
+	.badges {
+		position: absolute;
+		left: 0.5rem;
+		bottom: 0.5rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.badge {
+		padding: 0.2rem 0.45rem;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.72);
+		color: #fff;
+		font-size: 0.7rem;
+		line-height: 1;
+		backdrop-filter: blur(4px);
+	}
+	.badge.like {
+		background: #e0115f;
+	}
+
+	.score {
+		display: flex;
+		align-items: baseline;
+		gap: 0.45rem;
+		margin-top: 0.75rem;
+	}
+	.score .number {
+		font-size: 1.6rem;
+		font-weight: 700;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+	}
+	.stars {
+		font-size: 0.95rem;
+		letter-spacing: 0.05em;
+	}
+	.star.full {
+		color: #f5a524;
+	}
+	.star.empty {
+		opacity: 0.2;
+	}
+	/* a half star: amber on the left half, faint on the right */
+	.star.half {
+		background: linear-gradient(90deg, #f5a524 50%, rgb(127 127 127 / 0.35) 50%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	.score.unrated {
+		font-size: 0.85rem;
+		opacity: 0.6;
+	}
+
+	.title {
+		margin-top: 0.35rem;
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.title:hover {
 		text-decoration: none;
 	}
-	.movie {
-		width: calc(50% - 0.5rem);
+	.meta {
+		font-size: 0.8rem;
+		opacity: 0.75;
 	}
-	p {
-		width: 100%;
-		word-wrap: break-word;
+	.avoid {
+		align-self: flex-start;
+		margin-top: 0.35rem;
+		border-radius: 0.27rem;
+		background: #fee2e2;
+		color: #991b1b;
+		padding: 0.25em 0.6em;
+		font-size: 0.7rem;
+		font-weight: 700;
 	}
 </style>

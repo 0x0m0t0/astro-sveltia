@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Work from '$lib/components/Work.svelte'
-	import { observeScrollAway } from '$lib/scrollAway'
+	import Work from '#lib/components/Work.svelte'
+	import { observeScrollAway } from '#lib/scrollAway.ts'
 	import type { PageData } from './$types'
 
 	let { data }: { data: PageData } = $props()

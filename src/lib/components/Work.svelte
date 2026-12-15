@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity'
-	import { observeScrollAway } from '$lib/scrollAway'
+	import { observeScrollAway } from '#lib/scrollAway.ts'
 	import Select from './Select.svelte'
 	import type { Project } from '../../routes/+page.server'
 
