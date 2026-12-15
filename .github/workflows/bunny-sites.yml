@@ -15,24 +15,26 @@ jobs:
     permissions:
       contents: read
       deployments: write # records the deploy in the repo's Environments
-    env:
-      # the deploy step is skipped (not failed) until this secret is set
-      BUNNYNET_API_KEY: ${{ secrets.BUNNYNET_API_KEY }}
     steps:
-      - uses: actions/checkout@v7
+      # Actions are pinned to commit SHAs (tag in the comment).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "lts/*"
           cache: pnpm
+      # install and build never see the API key
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
 
-      - if: env.BUNNYNET_API_KEY == ''
+      # true/false only, never the key itself: skips the deploy until the secret is set
+      - id: key
+        run: echo "present=${{ secrets.BUNNYNET_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.present != 'true'
         run: echo "::warning::BUNNYNET_API_KEY is not set, skipping the deploy"
-      - if: env.BUNNYNET_API_KEY != ''
-        uses: BunnyWay/actions/deploy-site@deploy-site_0.1.2
+      - if: steps.key.outputs.present == 'true'
+        uses: BunnyWay/actions/deploy-site@931a74b9c45ea9f9f01435fbbf1649830e67d3b3 # deploy-site_0.1.2
         with:
           site: "oxomoto"
           directory: "build"
