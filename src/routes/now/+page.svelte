@@ -40,7 +40,7 @@
 
 	function getOrdinalSuffix(day: number) {
 		if (day > 3 && day < 21) return 'th'
-		switch (day) {
+		switch (day % 10) {
 			case 1:
 				return 'st'
 			case 2:
@@ -113,24 +113,23 @@
 							loading="lazy"
 							class="poster"
 						/>
-						<span class="badges">
-							{#if m.liked}<span class="badge like" title="Liked">♥ liked</span>{/if}
-							{#if m.rewatch}<span class="badge" title="Rewatched">↻ rewatch</span>{/if}
+						<span class="overlay">
+							{#if m.rating != null}
+								<span class="score" aria-label="{m.rating} out of 5 stars">
+									<span class="number">{m.rating.toFixed(1)}</span>
+									<span class="stars" aria-hidden="true">
+										{#each starParts(m.rating) as part, i (i)}<span class="star {part}">★</span>{/each}
+									</span>
+								</span>
+							{:else}
+								<span class="score unrated">not rated</span>
+							{/if}
+							{#if m.liked}<span class="icon" title="Liked" aria-label="liked">♥</span>{/if}
+							{#if m.rewatch}<span class="icon" title="Rewatched" aria-label="rewatched">↻</span>{/if}
 						</span>
 					</a>
 
-					{#if m.rating != null}
-						<p class="score" aria-label="{m.rating} out of 5 stars">
-							<span class="number">{m.rating.toFixed(1)}</span>
-							<span class="stars" aria-hidden="true">
-								{#each starParts(m.rating) as part, i (i)}<span class="star {part}">★</span>{/each}
-							</span>
-						</p>
-					{:else}
-						<p class="score unrated">not rated</p>
-					{/if}
-
-					<a href={m.link} class="hover-soft title" rel="noopener"><h3 class="inline">{m.title}</h3></a>
+					<a href={m.link} class="title" rel="noopener"><h3>{m.title}</h3></a>
 					<p class="meta">{m.year}{m.year ? ' · ' : ''}{watched(m.watchedOn)}</p>
 					{#if m.rating != null && m.rating <= 1}
 						<span class="avoid">Avoid</span>
@@ -205,82 +204,76 @@
 		}
 	}
 
-	.badges {
+	/* score on the poster: white on a dark fade, the heart after the stars */
+	.overlay {
 		position: absolute;
-		left: 0.5rem;
-		bottom: 0.5rem;
+		inset: auto 0 0 0;
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0.3rem;
-	}
-	.badge {
-		padding: 0.2rem 0.45rem;
-		border-radius: 999px;
-		background: rgb(0 0 0 / 0.72);
+		align-items: center;
+		gap: 0.5rem;
+		padding: 2.5rem 0.6rem 0.55rem;
+		background: linear-gradient(to top, rgb(0 0 0 / 0.85) 30%, rgb(0 0 0 / 0));
 		color: #fff;
-		font-size: 0.7rem;
+		font-size: 0.8rem;
 		line-height: 1;
-		backdrop-filter: blur(4px);
 	}
-	.badge.like {
-		background: #e0115f;
-	}
-
 	.score {
 		display: flex;
-		align-items: baseline;
-		gap: 0.45rem;
-		margin-top: 0.75rem;
+		align-items: center;
+		gap: 0.4rem;
 	}
-	.score .number {
-		font-size: 1.6rem;
-		font-weight: 700;
-		line-height: 1;
+	.number {
 		font-variant-numeric: tabular-nums;
 	}
 	.stars {
-		font-size: 0.95rem;
 		letter-spacing: 0.05em;
 	}
-	.star.full {
-		color: #f5a524;
-	}
 	.star.empty {
-		opacity: 0.2;
+		opacity: 0.35;
 	}
-	/* a half star: amber on the left half, faint on the right */
+	/* a half star: white on the left half, faint on the right */
 	.star.half {
-		background: linear-gradient(90deg, #f5a524 50%, rgb(127 127 127 / 0.35) 50%);
+		background: linear-gradient(90deg, #fff 50%, rgb(255 255 255 / 0.35) 50%);
 		-webkit-background-clip: text;
 		background-clip: text;
 		color: transparent;
 	}
-	.score.unrated {
-		font-size: 0.85rem;
-		opacity: 0.6;
+	.unrated {
+		opacity: 0.75;
 	}
 
+	/* title, year and date: one small size */
+	.title,
+	.meta,
+	.avoid {
+		font-size: 0.8rem;
+		line-height: 1.35;
+	}
 	.title {
-		margin-top: 0.35rem;
-		font-weight: 600;
+		margin-top: 0.6rem;
 		text-decoration: underline;
 		text-underline-offset: 3px;
+	}
+	/* no parenthesis slot before the title (site-wide link style) */
+	.title::before,
+	.title::after {
+		display: none;
 	}
 	.title:hover {
 		text-decoration: none;
 	}
+	.title h3 {
+		font: inherit;
+		font-weight: 600;
+	}
 	.meta {
-		font-size: 0.8rem;
-		opacity: 0.75;
+		opacity: 0.7;
 	}
 	.avoid {
 		align-self: flex-start;
-		margin-top: 0.35rem;
+		margin-top: 0.3rem;
+		border: 1px solid currentColor;
 		border-radius: 0.27rem;
-		background: #fee2e2;
-		color: #991b1b;
-		padding: 0.25em 0.6em;
-		font-size: 0.7rem;
-		font-weight: 700;
+		padding: 0.1em 0.5em;
 	}
 </style>
