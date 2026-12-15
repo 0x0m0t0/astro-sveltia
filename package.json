@@ -7,20 +7,24 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"sync": "svelte-kit sync"
+		"sync": "svelte-kit sync",
+		"edge:build": "esbuild edge/letterboxd.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=edge/dist/letterboxd.js",
+		"edge:deploy": "pnpm edge:build && bunny scripts deploy edge/dist/letterboxd.js"
 	},
 	"devDependencies": {
-		"@sveltejs/adapter-cloudflare": "^7.2.8",
+		"@bunny.net/edgescript-sdk": "^0.13.0",
+		"@sveltejs/adapter-static": "^3.0.11",
 		"@sveltejs/kit": "^2.65.1",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",
 		"@tailwindcss/vite": "^4.3.1",
+		"esbuild": "^0.28.2",
+		"fast-xml-parser": "^5.12.1",
 		"prettier": "^3.8.4",
 		"prettier-plugin-tailwindcss": "^0.7.4",
 		"svelte": "^5.56.3",
 		"svelte-check": "^4.6.0",
 		"tailwindcss": "^4.3.1",
 		"typescript": "^6.0.3",
-		"vite": "^8.0.16",
-		"wrangler": "^4.100.0"
+		"vite": "^8.0.16"
 	}
 }

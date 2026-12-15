@@ -1,8 +1,25 @@
 <script lang="ts">
 	// import MemoCard from '$lib/memos/MemoCard.svelte'
+	import { onMount } from 'svelte'
 	import type { PageData } from './$types'
+	import { LETTERBOXD_API, type Movie } from '$lib/letterboxd'
 
 	let { data }: { data: PageData } = $props()
+
+	// The films load live in the browser from the Letterboxd Edge Script; the
+	// rest of the page is static.
+	let movies = $state<Movie[]>([])
+	let failed = $state(false)
+	onMount(async () => {
+		try {
+			const res = await fetch(LETTERBOXD_API)
+			if (!res.ok && res.status !== 502) throw new Error(String(res.status))
+			movies = ((await res.json()).movies ?? []) as Movie[]
+			failed = movies.length === 0
+		} catch {
+			failed = true
+		}
+	})
 
 	const monthNames = [
 		'January',
@@ -62,7 +79,7 @@
 		<article class="flex flex-col w-full">
 		
 			<ul class="flex flex-wrap gap-4">
-				{#each data.movies as m (m.link ?? m.title)}
+				{#each movies as m (m.link ?? m.title)}
 					{@const date = new Date(m.watchedOn)}
 					{@const day = date.getDate()}
 					{@const suffix = getOrdinalSuffix(day)}
@@ -107,6 +124,9 @@
 					</li>
 				{/each}
 			</ul>
+			{#if failed}
+				<p class="text-sm">The latest films are on <a href="https://letterboxd.com/oxomoto/">Letterboxd</a>.</p>
+			{/if}
 		</article>
 	</section>
 </main>

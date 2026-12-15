@@ -36,3 +36,5 @@ pnpm-debug.log*
 test/
 
 plan.md
+# Edge Script bundle
+edge/dist
