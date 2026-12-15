@@ -29,5 +29,6 @@
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"
-	}
+	},
+	"packageManager": "pnpm@10.28.0"
 }

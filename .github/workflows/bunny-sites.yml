@@ -1,0 +1,40 @@
+name: Deploy site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Production deploys serialize across every ref; cancelling mid-upload would leave a half-written deploy directory behind.
+concurrency:
+  group: bunny-sites
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write # records the deploy in the repo's Environments
+    env:
+      # the deploy step is skipped (not failed) until this secret is set
+      BUNNYNET_API_KEY: ${{ secrets.BUNNYNET_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+
+      - if: env.BUNNYNET_API_KEY == ''
+        run: echo "::warning::BUNNYNET_API_KEY is not set, skipping the deploy"
+      - if: env.BUNNYNET_API_KEY != ''
+        uses: BunnyWay/actions/deploy-site@deploy-site_0.1.2
+        with:
+          site: "oxomoto"
+          directory: "build"
+          api_key: ${{ secrets.BUNNYNET_API_KEY }}
+          cli_version: "0.25.0"

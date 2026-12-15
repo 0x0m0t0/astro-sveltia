@@ -22,8 +22,9 @@ Imports use `#lib/…` (`imports` in `package.json`).
 ## Hosting (bunny.net)
 
 - **Site:** static (`@sveltejs/adapter-static`), pages built as folders so
-  `/now` and `/now/` both work. Deploy:
-  `pnpm build && bunny sites deploy build --site oxomoto`.
+  `/now` and `/now/` both work. Deploys run on every push to `main`
+  (`.github/workflows/bunny-sites.yml`, needs the `BUNNYNET_API_KEY` repo secret).
+  By hand: `pnpm build && bunny sites deploy build --site oxomoto`.
   Domains `oxomoto.co` and `www.oxomoto.co` are on the site's pull zone, with
   DNS on bunny DNS.
 - **Edge Script** (`edge/api.ts`, script `oxomoto-letterboxd`, linked in
