@@ -8,6 +8,8 @@
  *                         (Authorization: Bearer <tsekado session token>) or
  *                         anyone holding a share link (?s=<token>)
  *   POST /wishlist/share  a share link valid for 30 days (editors only)
+ *   GET  /shelf           the public shelf, live from tsekado: what the static
+ *                         /shelf (built at deploy) swaps in once it loads
  *
  * Letterboxd is asked at most once an hour per edge instance. Only the
  * site's own pages may call it (CORS).
@@ -276,6 +278,47 @@ async function wishlist(): Promise<ShelfBook[]> {
 	return books
 }
 
+// ---------- the public shelf, live ----------
+
+// The same list the build prerenders, read with the viewer key. Fresh for a
+// minute per edge instance; after that the old copy is answered at once while
+// a new one is read in the background, and kept when tsekado fails.
+const SHELF_FRESH_MS = 60 * 1000
+let shelfCache: { at: number; books: ShelfBook[] } | null = null
+let shelfReading: Promise<ShelfBook[]> | null = null
+
+function readShelf(): Promise<ShelfBook[]> {
+	shelfReading ??= tsekadoClient(env('TSEKADO_URL'), env('TSEKADO_API_KEY'))
+		.shelf()
+		.then((books) => {
+			shelfCache = { at: Date.now(), books }
+			return books
+		})
+		.finally(() => (shelfReading = null))
+	return shelfReading
+}
+
+async function shelfRoute(headers: Record<string, string>): Promise<Response> {
+	if (!env('TSEKADO_URL') || !env('TSEKADO_API_KEY')) {
+		return Response.json({ error: 'The shelf is not set up yet.' }, { status: 503, headers })
+	}
+	const ok = (books: ShelfBook[], stale = false) =>
+		Response.json(
+			{ books, stale },
+			{ headers: { ...headers, 'cache-control': 'public, max-age=30, stale-while-revalidate=300' } }
+		)
+	if (shelfCache) {
+		if (Date.now() - shelfCache.at > SHELF_FRESH_MS) readShelf().catch((e) => console.error('Shelf refresh failed:', e))
+		return ok(shelfCache.books)
+	}
+	try {
+		return ok(await readShelf())
+	} catch (error) {
+		console.error('Failed to read the shelf:', error)
+		return Response.json({ error: 'The shelf is unavailable right now.' }, { status: 502, headers })
+	}
+}
+
 async function wishlistRoute(request: Request, headers: Record<string, string>): Promise<Response> {
 	const noStore = { ...headers, 'cache-control': 'private, no-store' }
 	if (!wishlistConfigured()) return Response.json({ error: 'The wishlist is not set up yet.' }, { status: 503, headers: noStore })
@@ -333,6 +376,8 @@ BunnySDK.net.http.serve(async (request: Request) => {
 	if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
 
 	if (pathname === '/wishlist' || pathname === '/wishlist/share') return wishlistRoute(request, headers)
+
+	if (request.method === 'GET' && pathname === '/shelf') return shelfRoute(headers)
 
 	if (request.method === 'POST' && pathname === '/contact') {
 		// only the site's own pages may send

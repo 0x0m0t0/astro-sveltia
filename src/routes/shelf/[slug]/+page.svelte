@@ -4,9 +4,14 @@
 	import HomeO from '#lib/components/HomeO.svelte'
 	import AdminLogin from '#lib/components/AdminLogin.svelte'
 	import BookView from '#lib/components/BookView.svelte'
+	import { liveShelf } from '#lib/shelfLive.svelte.ts'
 
 	let { data } = $props()
-	const book = $derived(data.book)
+	// The built book first, then its live version (new photos, edits) once loaded.
+	$effect(() => {
+		liveShelf.load()
+	})
+	const book = $derived(liveShelf.byId(data.book.id) ?? data.book)
 </script>
 
 <svelte:head>

@@ -9,7 +9,8 @@
 	let { children } = $props()
 
 	// /shelf is a full-screen tool with its own top bar (and a corner link home).
-	const bare = $derived(page.route.id?.startsWith('/shelf') ?? false)
+	// By path, not route id: a book not built yet lands on the error page, whose route id is unset.
+	const bare = $derived(page.url.pathname.startsWith('/shelf'))
 
 	onMount(() => {
 		document.querySelectorAll('[data-track]').forEach((button) => {

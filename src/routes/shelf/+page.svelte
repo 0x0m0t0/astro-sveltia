@@ -9,6 +9,7 @@
 	import AdminLogin from '#lib/components/AdminLogin.svelte'
 	import { shelfAdmin, editUrl, formatDay, AuthError } from '#lib/shelfAdmin.svelte.ts'
 	import { toCard, type ShelfBook, type ShelfCard } from '#lib/tsekado-map.ts'
+	import { liveShelf } from '#lib/shelfLive.svelte.ts'
 
 	let { data } = $props()
 
@@ -127,9 +128,15 @@
 		}
 	})
 
+	// Built at deploy, then swapped for the live list once it loads.
+	$effect(() => {
+		liveShelf.load()
+	})
+	const shelfCards = $derived<ShelfCard[]>(liveShelf.books ? liveShelf.books.map(toCard) : data.books)
+
 	const counts = $derived({
-		book: data.books.filter((b) => b.itemType === 'book').length,
-		periodical: data.books.filter((b) => b.itemType === 'periodical').length,
+		book: shelfCards.filter((b) => b.itemType === 'book').length,
+		periodical: shelfCards.filter((b) => b.itemType === 'periodical').length,
 		wishlist: wishlist?.length ?? null
 	})
 	const kinds = $derived<Kind[]>([
@@ -139,7 +146,7 @@
 	])
 	const wishlistCards = $derived((wishlist ?? []).map(toCard))
 	const source = $derived<ShelfCard[]>(
-		kind === 'wishlist' ? wishlistCards : data.books.filter((b) => b.itemType === kind)
+		kind === 'wishlist' ? wishlistCards : shelfCards.filter((b) => b.itemType === kind)
 	)
 
 	/** Switching what is shown starts with fresh filters: genres differ per kind. */
@@ -249,6 +256,16 @@
 		const slug = card.slug
 		if (page.state.book?.book.slug === slug) return
 		const href = `/shelf/${slug}/`
+		// Live data at hand: open it straight away (it may be newer than the build).
+		const live = liveShelf.bySlug(slug)
+		if (live) {
+			goto(href, {
+				state: { book: { book: live, tsekadoUrl: data.tsekadoUrl } },
+				shallow: true,
+				replace: !!page.state.book
+			})
+			return
+		}
 		const result = await preloadData(href)
 		if (result.type === 'loaded' && result.status === 200) {
 			// Swapping books replaces the entry, so one Back always closes the pane.
@@ -262,7 +279,12 @@
 		}
 	}
 	const closeBook = () => history.back()
-	const openBookData = $derived(page.state.book)
+	// A book opened from the build is replaced by its live version when that arrives.
+	const openBookData = $derived.by(() => {
+		const open = page.state.book
+		const live = open && liveShelf.byId(open.book.id)
+		return live ? { ...open, book: live } : open
+	})
 	const openSlug = $derived(openBookData?.book.slug)
 	const paneOpen = $derived(!!openBookData && desktop)
 
@@ -567,7 +589,7 @@
 			</div>
 		{/if}
 
-		{#if !data.configured}
+		{#if !data.configured && !liveShelf.books}
 			<p class="py-16 text-center text-sm opacity-70">The shelf is not connected yet.</p>
 		{:else if kind === 'wishlist' && !wishlist}
 			<div class="py-16 text-center text-sm opacity-70" aria-live="polite">
