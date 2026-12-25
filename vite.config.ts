@@ -15,6 +15,16 @@ export default defineConfig({
 			adapter: adapter({ pages: 'build', assets: 'build', fallback: '404.html' }),
 			files: {
 				assets: 'public'
+			},
+			prerender: {
+				// An empty shelf (tsekado not configured, or no public books) leaves
+				// /shelf/[slug] with no entries. That is expected; any other unseen
+				// route still fails the build.
+				handleUnseenRoutes: ({ routes, message }) => {
+					const rest = routes.filter((r) => r !== '/shelf/[slug]')
+					if (rest.length) throw new Error(message)
+					console.warn('/shelf/[slug]: no books to prerender (is TSEKADO_URL / TSEKADO_API_KEY set?)')
+				}
 			}
 		}),
 		tailwindcss()
