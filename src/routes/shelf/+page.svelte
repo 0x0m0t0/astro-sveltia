@@ -1112,6 +1112,10 @@
 		padding-right: calc(var(--pane-w) + 2px);
 	}
 	.pane {
+		/* the book's images fill the pane's height, exactly (fixed top and
+		   bottom: its size never depends on its content) */
+		container-type: size;
+		--fill-h: 100cqh;
 		position: fixed;
 		top: var(--bar-h);
 		right: 0;

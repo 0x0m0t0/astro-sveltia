@@ -169,7 +169,10 @@
 			width: 50%;
 		}
 	}
+	/* The images fill the height the container offers (--fill-h: the pane,
+	   the sheet or the page below its bar), the whole viewport by default. */
 	.media {
+		--stage-h: var(--fill-h, 100dvh);
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -184,8 +187,8 @@
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
-		/* the same 33vh as the image carousel */
-		height: 33vh;
+		/* the same height as the image carousel */
+		height: var(--stage-h);
 		width: 100%;
 		padding: 2px;
 		background: var(--color-hover);

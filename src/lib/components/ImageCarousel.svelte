@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The images of one book: cover first, then the gallery.
 	//
-	// Inline, the stage is always 33vh tall; ⤢ (or a click on the image) opens
+	// Inline, the stage is --stage-h tall (33vh unless the parent says; the
+	// thumbnail strip comes out of that height, so the two fill it exactly); ⤢ (or a click on the image) opens
 	// a full-screen viewer at the same image. Both are native scroll-snap
 	// scrollers, so swiping, trackpads and momentum behave as the platform
 	// does; buttons, arrow keys and thumbnails just scroll them. The current
@@ -108,7 +109,7 @@
 <!-- Arrow keys work from anywhere inside: the track or a thumbnail. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
-	class="carousel"
+	class={['carousel', many && 'many']}
 	role="region"
 	aria-roledescription="carousel"
 	aria-label="Images of {title}"
@@ -232,10 +233,17 @@
 		position: relative;
 	}
 
-	/* --- inline: always a third of the viewport, black around the image --- */
+	/* --- inline: --stage-h tall (thumbnails included), black around the image --- */
+	.carousel {
+		--thumbs-h: 0px;
+	}
+	.carousel.many {
+		--thumbs-h: calc(3.75rem + 2px);
+	}
 	.track {
 		display: flex;
-		height: 33vh;
+		height: calc(var(--stage-h, 33vh) - var(--thumbs-h));
+		min-height: 12rem;
 		overflow-x: auto;
 		overflow-y: hidden;
 		scroll-snap-type: x mandatory;

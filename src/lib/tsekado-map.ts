@@ -223,12 +223,28 @@ export function tsekadoClient(url: string, key: string) {
 	async function api<T>(path: string, query: Record<string, string> = {}): Promise<T> {
 		const u = new URL(`${base}/api/v1${path}`)
 		for (const [k, v] of Object.entries(query)) u.searchParams.set(k, v)
-		const res = await fetch(u, {
-			headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
-			signal: AbortSignal.timeout(15000)
-		})
-		if (!res.ok) throw new Error(`tsekado answered ${res.status} on ${path}`)
-		return res.json() as Promise<T>
+		// tsekado answers 503 now and then: a build (one deploy) should not fail
+		// on a blip, so 5xx and network errors are retried, waiting 1, 2, 4, 8 s.
+		for (let attempt = 0; ; attempt++) {
+			let res: Response | null = null
+			let failure: unknown = null
+			try {
+				res = await fetch(u, {
+					headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
+					signal: AbortSignal.timeout(15000)
+				})
+			} catch (e) {
+				failure = e
+			}
+			if (res?.ok) return res.json() as Promise<T>
+			const retryable = !res || res.status >= 500
+			if (!retryable || attempt >= 4) {
+				if (res) throw new Error(`tsekado answered ${res.status} on ${path}`)
+				throw failure
+			}
+			await res?.body?.cancel()
+			await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt))
+		}
 	}
 
 	/**

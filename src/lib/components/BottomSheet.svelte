@@ -209,6 +209,8 @@
 		opacity: 0.35;
 	}
 	.body {
+		/* what a child can fill: the drawer's max height less the handle */
+		--fill-h: calc(100dvh - 4rem - env(safe-area-inset-bottom));
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;

@@ -18,13 +18,14 @@
 	{#if book.cover}<meta property="og:image" content={book.cover} />{/if}
 </svelte:head>
 
-<div class="bg-mauve dark:bg-dark sticky top-0 z-20 -mx-[2px] -mt-[2px] flex items-center gap-[2px] border-b p-[2px] text-sm">
+<!-- a fixed height, so the images below can fill the rest of the screen without measuring -->
+<div class="bg-mauve dark:bg-dark sticky top-0 z-20 -mx-[2px] -mt-[2px] flex h-9 items-center gap-[2px] border-b p-[2px] text-sm">
 	<HomeO />
 	<a href="/shelf/">shelf</a>
 	<span class="ml-auto"><AdminLogin tsekadoUrl={data.tsekadoUrl} /></span>
 </div>
 
 <!-- Opened directly (not shallow): the book has the whole width to itself. -->
-<main class="shelf-root flex w-full flex-col pt-[2px] pb-12">
+<main class="shelf-root flex w-full flex-col pt-[2px] pb-12" style="--fill-h: calc(100dvh - 2.25rem)">
 	<BookView {book} tsekadoUrl={data.tsekadoUrl} />
 </main>
