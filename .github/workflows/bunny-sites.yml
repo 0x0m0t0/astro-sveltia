@@ -26,7 +26,11 @@ jobs:
           cache: pnpm
       # install and build never see the API key
       - run: pnpm install --frozen-lockfile
+      # /shelf is prerendered from tsekado (viewer key). Unset: the shelf builds empty.
       - run: pnpm run build
+        env:
+          TSEKADO_URL: ${{ secrets.TSEKADO_URL }}
+          TSEKADO_API_KEY: ${{ secrets.TSEKADO_API_KEY }}
 
       # true/false only, never the key itself: skips the deploy until the secret is set
       - id: key

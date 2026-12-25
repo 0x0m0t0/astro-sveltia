@@ -4,8 +4,12 @@
 	import Footer from '#lib/components/Footer.svelte'
 	import { onMount } from 'svelte'
 	import { onNavigate } from '$app/navigation'
+	import { page } from '$app/state'
 
 	let { children } = $props()
+
+	// /shelf is a full-screen tool with its own top bar (and a corner link home).
+	const bare = $derived(page.route.id?.startsWith('/shelf') ?? false)
 
 	onMount(() => {
 		document.querySelectorAll('[data-track]').forEach((button) => {
@@ -23,7 +27,9 @@
 	})
 
 	onNavigate((navigation) => {
-		if (!document.startViewTransition) return
+		// Shallow navigations (e.g. /shelf's filters and book overlay) only change
+		// the URL: no page swap to animate.
+		if (!document.startViewTransition || navigation.shallow) return
 		return new Promise((resolve) => {
 			document.startViewTransition(async () => {
 				resolve()
@@ -34,7 +40,7 @@
 </script>
 
 <div class="bg-mauve text-darkSand dark:bg-dark dark:text-darkText flex flex-grow flex-col">
-	<Header />
+	{#if !bare}<Header />{/if}
 	{@render children()}
 	<Footer />
 </div>

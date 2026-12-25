@@ -1,9 +1,13 @@
 /**
- * Edge Script (bunny.net) for the two live parts of the static site:
+ * Edge Script (bunny.net) for the live parts of the static site:
  *
- *   GET  /letterboxd  latest films from the public Letterboxd RSS feed
- *                     (GET / answers the same, for older builds)
- *   POST /contact     the contact form, sent as one plain-text email via eusend
+ *   GET  /letterboxd      latest films from the public Letterboxd RSS feed
+ *                         (GET / answers the same, for older builds)
+ *   POST /contact         the contact form, sent as one plain-text email via eusend
+ *   GET  /wishlist        the tsekado wishlist, for a signed-in editor
+ *                         (Authorization: Bearer <tsekado session token>) or
+ *                         anyone holding a share link (?s=<token>)
+ *   POST /wishlist/share  a share link valid for 30 days (editors only)
  *
  * Letterboxd is asked at most once an hour per edge instance. Only the
  * site's own pages may call it (CORS).
@@ -11,12 +15,16 @@
  * Environment (bunny scripts env): EUSEND_API_KEY (secret); optional
  * CONTACT_FROM (default "oxomoto.co <contact@farniente.eu>") and CONTACT_TO
  * (default studio@farniente.eu). Without EUSEND_API_KEY the form answers 503.
+ * The wishlist needs TSEKADO_URL, TSEKADO_API_KEY (a viewer key, secret) and
+ * SHARE_SECRET (secret; long and random). Rotating SHARE_SECRET revokes every
+ * share link at once. Without them /wishlist answers 503.
  *
  * Build: `pnpm edge:build` → edge/dist/api.js; deploy: `pnpm edge:deploy`.
  */
 import * as BunnySDK from '@bunny.net/edgescript-sdk'
 import { XMLParser } from 'fast-xml-parser'
 import type { ContactMessage, Movie } from '../src/lib/api.ts'
+import { tsekadoClient, type ShelfBook } from '../src/lib/tsekado-map.ts'
 
 const FEED = 'https://letterboxd.com/oxomoto/rss/'
 const LIMIT = 6
@@ -28,8 +36,9 @@ const ALLOWED_ORIGINS = [
 	'http://localhost:5173',
 	'http://localhost:4173'
 ]
-// the bunny.net test address of the static site (sites-oxomoto-….b-cdn.net)
-const ALLOWED_PATTERN = /^https:\/\/sites-oxomoto-[a-z0-9-]+\.b-cdn\.net$/
+// the bunny.net test address of the static site (sites-oxomoto-….b-cdn.net),
+// and any local dev or preview port
+const ALLOWED_PATTERN = /^(https:\/\/sites-oxomoto-[a-z0-9-]+\.b-cdn\.net|http:\/\/localhost:\d+)$/
 
 const env = (key: string): string => {
 	const g = globalThis as {
@@ -179,6 +188,132 @@ async function contact(request: Request): Promise<{ status: number; body: Record
 	return { status: 502, body: { error: 'Your message could not be sent. Please try again later.' } }
 }
 
+// ---------- wishlist ----------
+
+const SHARE_DAYS = 30
+const EDITORS = ['admin', 'staff']
+const utf8 = new TextEncoder()
+
+const b64url = (bytes: Uint8Array) =>
+	btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const fromB64url = (s: string) =>
+	Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) =>
+		c.charCodeAt(0)
+	)
+
+const wishlistConfigured = () => Boolean(env('TSEKADO_URL') && env('TSEKADO_API_KEY') && env('SHARE_SECRET'))
+
+function hmacKey(): Promise<CryptoKey> {
+	return crypto.subtle.importKey('raw', utf8.encode(env('SHARE_SECRET')), { name: 'HMAC', hash: 'SHA-256' }, false, [
+		'sign',
+		'verify'
+	])
+}
+
+/**
+ * A share token is `<payload>.<signature>`: the payload says what it opens
+ * and until when (Unix seconds), the HMAC makes it unforgeable. Nothing is
+ * stored, so a link cannot be revoked on its own; rotating SHARE_SECRET
+ * revokes them all.
+ */
+async function signShare(): Promise<{ token: string; expiresAt: number }> {
+	const expiresAt = Math.floor(Date.now() / 1000) + SHARE_DAYS * 86400
+	const payload = b64url(utf8.encode(JSON.stringify({ v: 1, scope: 'wishlist', exp: expiresAt })))
+	const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(), utf8.encode(payload)))
+	return { token: `${payload}.${b64url(sig)}`, expiresAt }
+}
+
+async function checkShare(token: string): Promise<{ ok: true; expiresAt: number } | { ok: false; expired: boolean }> {
+	try {
+		const [payload, sig] = token.split('.')
+		if (!payload || !sig) return { ok: false, expired: false }
+		const valid = await crypto.subtle.verify('HMAC', await hmacKey(), fromB64url(sig), utf8.encode(payload))
+		if (!valid) return { ok: false, expired: false }
+		const data = JSON.parse(new TextDecoder().decode(fromB64url(payload)))
+		if (data.scope !== 'wishlist' || typeof data.exp !== 'number') return { ok: false, expired: false }
+		if (data.exp * 1000 < Date.now()) return { ok: false, expired: true }
+		return { ok: true, expiresAt: data.exp }
+	} catch {
+		return { ok: false, expired: false }
+	}
+}
+
+// Is this tsekado session (from the admin sign-in on /shelf) an editor's?
+// tsekado itself answers; the verdict is remembered for a few minutes per
+// session, keyed on a hash so raw tokens are not kept around.
+const EDITOR_TTL_MS = 5 * 60 * 1000
+const editors = new Map<string, { at: number; ok: boolean }>()
+
+async function isEditor(request: Request): Promise<boolean> {
+	const token = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]
+	// Only a real sign-in counts. tsekado reports an API key's *owner* role on
+	// /auth/me, not the key's capped one, so a viewer key (tsk_…) of an admin
+	// would otherwise pass for an editor.
+	if (!token || token.startsWith('tsk_')) return false
+	const hash = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(token))))
+	const known = editors.get(hash)
+	if (known && Date.now() - known.at < EDITOR_TTL_MS) return known.ok
+
+	const res = await fetch(`${env('TSEKADO_URL').replace(/\/+$/, '')}/api/v1/auth/me`, {
+		headers: { authorization: `Bearer ${token}`, accept: 'application/json' }
+	})
+	const user = res.ok ? await res.json().catch(() => null) : null
+	const ok = EDITORS.includes(user?.role)
+	if (editors.size > 500) editors.clear()
+	editors.set(hash, { at: Date.now(), ok })
+	return ok
+}
+
+// The wishlist itself, read with the script's own viewer key and cached for a
+// minute per edge instance.
+const WISHLIST_TTL_MS = 60 * 1000
+let wishlistCache: { at: number; books: ShelfBook[] } | null = null
+
+async function wishlist(): Promise<ShelfBook[]> {
+	if (wishlistCache && Date.now() - wishlistCache.at < WISHLIST_TTL_MS) return wishlistCache.books
+	const books = await tsekadoClient(env('TSEKADO_URL'), env('TSEKADO_API_KEY')).wishlist()
+	wishlistCache = { at: Date.now(), books }
+	return books
+}
+
+async function wishlistRoute(request: Request, headers: Record<string, string>): Promise<Response> {
+	const noStore = { ...headers, 'cache-control': 'private, no-store' }
+	if (!wishlistConfigured()) return Response.json({ error: 'The wishlist is not set up yet.' }, { status: 503, headers: noStore })
+
+	const { pathname, searchParams } = new URL(request.url)
+
+	if (request.method === 'POST' && pathname === '/wishlist/share') {
+		if (!headers['access-control-allow-origin']) return new Response('forbidden', { status: 403 })
+		if (!(await isEditor(request))) return Response.json({ error: 'Sign in as an editor.' }, { status: 401, headers: noStore })
+		return Response.json(await signShare(), { headers: noStore })
+	}
+
+	if (request.method === 'GET' && pathname === '/wishlist') {
+		const share = searchParams.get('s')
+		let expiresAt: number | null = null
+		if (share) {
+			const check = await checkShare(share)
+			if (!check.ok) {
+				return Response.json(
+					{ error: check.expired ? 'This link has expired.' : 'This link is not valid.', expired: check.expired },
+					{ status: check.expired ? 410 : 403, headers: noStore }
+				)
+			}
+			expiresAt = check.expiresAt
+		} else if (!(await isEditor(request))) {
+			return Response.json({ error: 'Sign in as an editor.' }, { status: 401, headers: noStore })
+		}
+		try {
+			return Response.json({ books: await wishlist(), expiresAt }, { headers: noStore })
+		} catch (error) {
+			console.error('Failed to read the wishlist:', error)
+			return Response.json({ error: 'The wishlist is unavailable right now.' }, { status: 502, headers: noStore })
+		}
+	}
+
+	return new Response('not found', { status: 404, headers })
+}
+
 // ---------- routing ----------
 
 function cors(origin: string | null): Record<string, string> {
@@ -186,7 +321,7 @@ function cors(origin: string | null): Record<string, string> {
 	return {
 		'access-control-allow-origin': origin,
 		'access-control-allow-methods': 'GET, POST, OPTIONS',
-		'access-control-allow-headers': 'content-type',
+		'access-control-allow-headers': 'content-type, authorization',
 		vary: 'origin'
 	}
 }
@@ -196,6 +331,8 @@ BunnySDK.net.http.serve(async (request: Request) => {
 	const { pathname } = new URL(request.url)
 
 	if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+
+	if (pathname === '/wishlist' || pathname === '/wishlist/share') return wishlistRoute(request, headers)
 
 	if (request.method === 'POST' && pathname === '/contact') {
 		// only the site's own pages may send

@@ -35,5 +35,13 @@ Imports use `#lib/…` (`imports` in `package.json`).
   - `POST /contact`: the contact form, sent as a plain-text email through
     eusend. Script env: `EUSEND_API_KEY` (secret), optional `CONTACT_FROM`,
     `CONTACT_TO`.
+  - `GET /wishlist`, `POST /wishlist/share`: the tsekado wishlist on /shelf,
+    for a signed-in editor or a 30-day share link (`/shelf/wishlist/?s=…`).
+    Script env: `TSEKADO_URL`, `TSEKADO_API_KEY` (viewer key, secret),
+    `SHARE_SECRET` (secret, long and random; rotating it revokes every share
+    link). Test locally with `pnpm edge:build && deno run -A edge/dist/api.js`
+    (port 8080) and `PUBLIC_SHELF_API=http://localhost:8080/` for the site.
+- **Shelf** (`/shelf`): prerendered from tsekado at build time, so the build
+  needs `TSEKADO_URL` and `TSEKADO_API_KEY` (repo secrets in CI).
 
   Deploy: `pnpm edge:deploy`.

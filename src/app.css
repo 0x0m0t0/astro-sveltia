@@ -136,3 +136,8 @@ code {
 	max-width: 20rem;
 	margin: 0 auto;
 }
+
+/* /shelf runs on a 2px spacing unit, down to the page edge. */
+body:has(.shelf-root) {
+	padding: 2px;
+}
