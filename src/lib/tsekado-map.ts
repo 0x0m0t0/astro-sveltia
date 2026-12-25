@@ -86,6 +86,10 @@ export type ShelfBook = {
 	tags: string[]
 	/** tsekado collections ("Manga") the item belongs to; public once it is shown. */
 	collections: string[]
+	/** Series name without the number ("MacGuffin"); '' when not in one. Filters the shelf. */
+	series: string
+	/** Place in the series, for ordering a series filter; null when unnumbered. */
+	seriesIndex: number | null
 	details: [label: string, value: string][]
 }
 
@@ -190,6 +194,8 @@ export function toBook(base: string, item: RawDetail): ShelfBook {
 		genres: (item.genres ?? []).map((g) => g.name),
 		tags: (item.tags ?? []).filter((t) => !blank(t)),
 		collections: (item.collections ?? []).map((c) => text(c.name)).filter(Boolean),
+		series: text(item.series),
+		seriesIndex: blank(item.series) || item.seriesIndex == null ? null : Number(item.seriesIndex),
 		details
 	}
 }
@@ -291,7 +297,9 @@ export function toCard(b: ShelfBook) {
 		condition: detail('Condition'),
 		genres: b.genres,
 		tags: b.tags,
-		collections: b.collections
+		collections: b.collections,
+		series: b.series,
+		seriesIndex: b.seriesIndex
 	}
 }
 export type ShelfCard = ReturnType<typeof toCard>

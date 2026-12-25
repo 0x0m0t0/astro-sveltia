@@ -128,7 +128,12 @@
 				{#each book.details as [label, value] (label)}
 					<div class="flex justify-between gap-[2px] border-b py-[2px]">
 						<dt class="opacity-70">{label}</dt>
-						<dd class="text-right">{value}</dd>
+						<dd class="text-right">
+							{#if label === 'Series' && book.series && chipLinks}
+								<!-- the whole series on the shelf, in order -->
+								<a href="/shelf/?series={encodeURIComponent(book.series)}" title="Every item of {book.series}">{value}</a>
+							{:else}{value}{/if}
+						</dd>
 					</div>
 				{/each}
 			</dl>

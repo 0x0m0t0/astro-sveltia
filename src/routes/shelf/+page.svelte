@@ -42,6 +42,8 @@
 	let genres = $state<string[]>([])
 	let tags = $state<string[]>([])
 	let collections = $state<string[]>([])
+	/** Set from a book's Series link: every item of that series, in series order. */
+	let series = $state<string[]>([])
 	let sort = $state<Sort>('new')
 	let view = $state<View>('grid')
 	let kind = $state<Kind>('book')
@@ -147,6 +149,7 @@
 		genres = []
 		tags = []
 		collections = []
+		series = []
 	}
 
 	// --- Share the wishlist for 30 days
@@ -184,6 +187,7 @@
 		genres = p.getAll('genre')
 		tags = p.getAll('tag')
 		collections = p.getAll('collection')
+		series = p.getAll('series')
 		const s = p.get('sort') as Sort | null
 		sort = s && SORT_OPTIONS.some((o) => o.value === s) ? s : 'new'
 		const v = p.get('view') ?? localStorage.getItem('shelf-view')
@@ -199,6 +203,7 @@
 		for (const g of genres) p.append('genre', g)
 		for (const t of tags) p.append('tag', t)
 		for (const c of collections) p.append('collection', c)
+		for (const s of series) p.append('series', s)
 		if (sort !== 'new') p.set('sort', sort)
 		if (view !== 'grid') p.set('view', view)
 		if (kind !== 'book') p.set('type', kind)
@@ -303,6 +308,7 @@
 			if (genres.length && !genres.some((g) => b.genres.includes(g))) return false
 			if (tags.length && !tags.some((t) => b.tags.includes(t))) return false
 			if (collections.length && !collections.some((c) => b.collections.includes(c))) return false
+			if (series.length && !series.includes(b.series)) return false
 			if (!terms.length) return true
 			const hay = fold(`${b.title} ${b.subtitle} ${b.author} ${b.publisher} ${b.year}`)
 			return terms.every((t) => hay.includes(t))
@@ -316,6 +322,15 @@
 			'year-desc': byYear(-1),
 			'year-asc': byYear(1)
 		}
+		// A series reads in its own order (No. 1, 2, …) unless another sort is picked.
+		if (series.length && sort === 'new') {
+			return [...list].sort(
+				(a, b) =>
+					cmp(a.series, b.series) ||
+					(a.seriesIndex ?? Infinity) - (b.seriesIndex ?? Infinity) ||
+					cmp(a.title, b.title)
+			)
+		}
 		return [...list].sort(by[sort])
 	})
 
@@ -328,7 +343,7 @@
 	}
 
 	const hasActiveFilters = $derived(
-		q.trim() !== '' || genres.length > 0 || tags.length > 0 || collections.length > 0
+		q.trim() !== '' || genres.length > 0 || tags.length > 0 || collections.length > 0 || series.length > 0
 	)
 
 	function clearAll() {
@@ -336,6 +351,7 @@
 		genres = []
 		tags = []
 		collections = []
+		series = []
 	}
 
 	/** Table headers toggle between their two sorts. */
@@ -473,8 +489,20 @@
 		</div>
 
 		<!-- What is picked, right under the dropdowns: one click removes it. -->
-		{#if genres.length || tags.length || collections.length}
+		{#if genres.length || tags.length || collections.length || series.length}
 			<ul class="picked" aria-label="Active filters">
+				{#each series as s (s)}
+					<li>
+						<button
+							type="button"
+							class="pick hover-soft"
+							aria-label="Remove series {s}"
+							onclick={() => (series = series.filter((x) => x !== s))}
+						>
+							<span class="opacity-60">series</span> {s} <span aria-hidden="true">×</span>
+						</button>
+					</li>
+				{/each}
 				{#each collections as c (c)}
 					<li>
 						<button
@@ -1077,7 +1105,8 @@
 	/* The shelf narrows to the left and keeps scrolling with the page; the
 	   book sits in a fixed pane on the right with its own scroll. */
 	.shelf-root {
-		--pane-w: clamp(24rem, 38vw, 42rem);
+		/* half the page each: the items fill the left half, the book the right */
+		--pane-w: 50vw;
 	}
 	.with-pane .shelf-body {
 		padding-right: calc(var(--pane-w) + 2px);
